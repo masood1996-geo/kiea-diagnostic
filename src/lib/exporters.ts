@@ -17,11 +17,21 @@ export function generateJSONExport(diagnosticCase: DiagnosticCase): string {
 
 export function generateCSVExport(diagnosticCase: DiagnosticCase): string {
   const rows = [
-    ['Dimension', 'Sub-criterion', 'Score', 'Confidence', 'Approval', 'Disagreement', 'Evidence refs', 'Reviewer notes'],
+    ['Dimension', 'Sub-criterion', 'Score', 'Confidence', 'Approval', 'Disagreement', 'Evidence (Text)', 'AI Rationale', 'Reviewer notes'],
   ];
 
   for (const dimension of DIMENSIONS) {
     for (const criterion of diagnosticCase.scores[dimension].subCriteria) {
+      const evidenceTexts = criterion.evidenceRefs
+        .map((id) => diagnosticCase.evidenceUnits.find((unit) => unit.id === id))
+        .filter((unit): unit is EvidenceUnit => Boolean(unit))
+        .map((unit) => `[${unit.sourceDocumentName}]: ${unit.excerpt}`)
+        .join('\n\n');
+
+      const suggestion = criterion.acceptedSuggestionId
+        ? diagnosticCase.scoreSuggestions.find((s) => s.id === criterion.acceptedSuggestionId)
+        : null;
+
       rows.push([
         dimension,
         criterion.label,
@@ -29,7 +39,8 @@ export function generateCSVExport(diagnosticCase: DiagnosticCase): string {
         criterion.confidence,
         criterion.approvalStatus,
         criterion.disagreementFlag ? 'yes' : 'no',
-        criterion.evidenceRefs.join('; '),
+        evidenceTexts,
+        suggestion?.rationale || '',
         criterion.reviewerNotes,
       ]);
     }
@@ -173,7 +184,14 @@ function renderCriterion(diagnosticCase: DiagnosticCase, dimension: Dimension, c
     `- Evidence citations: ${evidence.length}`,
   ];
 
-  if (criterion.acceptedSuggestionId) lines.push(`- Accepted suggestion: ${criterion.acceptedSuggestionId}`);
+  if (criterion.acceptedSuggestionId) {
+    const suggestion = diagnosticCase.scoreSuggestions.find((s) => s.id === criterion.acceptedSuggestionId);
+    if (suggestion) {
+      lines.push(`- AI Rationale: ${suggestion.rationale}`);
+    } else {
+      lines.push(`- Accepted suggestion: ${criterion.acceptedSuggestionId}`);
+    }
+  }
   const dimensionScore = diagnosticCase.scores[dimension];
   if (dimensionScore.isCapped) lines.push(`- Dimension cap note: ${dimensionScore.capExplanation}`);
   lines.push('');
