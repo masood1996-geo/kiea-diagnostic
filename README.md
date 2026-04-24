@@ -1,3 +1,11 @@
+---
+title: KIEA Diagnostic
+sdk: docker
+app_port: 7860
+fullWidth: true
+license: mit
+---
+
 # KIEA Diagnostic Engine
 
 Evidence-first diagnostic support for participatory water governance under climate stress.
@@ -24,6 +32,10 @@ npm run dev
 ```
 
 Open the Vite URL shown in the terminal.
+
+## Hugging Face Space
+
+This repository is configured as a Docker Hugging Face Space. The container builds the Vite app and serves `dist/index.html` on port `7860`.
 
 ## Optional Local Backend
 

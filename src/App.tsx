@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './lib/store';
 import Dashboard from './pages/Dashboard';
 import CaseSetup from './pages/CaseSetup';
@@ -76,10 +76,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <AppProvider>
         <AppContent />
       </AppProvider>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
