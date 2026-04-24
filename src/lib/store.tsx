@@ -229,11 +229,42 @@ function reducer(state: AppState, action: Action): AppState {
         updatedAt: new Date().toISOString(),
       }));
     case 'SET_SCORE_SUGGESTIONS':
-      return updateCase(state, action.caseId, (diagnosticCase) => ({
-        ...diagnosticCase,
-        scoreSuggestions: [...diagnosticCase.scoreSuggestions, ...action.suggestions],
-        updatedAt: new Date().toISOString(),
-      }));
+      return updateCase(state, action.caseId, (diagnosticCase) => {
+        const now = new Date().toISOString();
+        let newScores = { ...diagnosticCase.scores };
+        
+        action.suggestions.forEach(suggestion => {
+          const dimensionScore = newScores[suggestion.dimension];
+          newScores[suggestion.dimension] = {
+            ...dimensionScore,
+            subCriteria: dimensionScore.subCriteria.map(criterion => 
+              criterion.key === suggestion.subCriteriaKey ? {
+                ...criterion,
+                score: suggestion.suggestedScore,
+                confidence: suggestion.confidence,
+                evidenceRefs: suggestion.evidenceRefs,
+                acceptedSuggestionId: suggestion.id,
+                approvalStatus: 'unreviewed' as ReviewStatus,
+                updatedAt: now,
+              } : criterion
+            )
+          };
+        });
+
+        return withAudit(
+          {
+            ...diagnosticCase,
+            scores: newScores,
+            scoreSuggestions: [
+              ...diagnosticCase.scoreSuggestions, 
+              ...action.suggestions.map(s => ({ ...s, acceptedAt: now, acceptedBy: 'auto-ai-scoring' }))
+            ],
+            updatedAt: now,
+          },
+          'score_suggestion_accepted',
+          `Auto-applied ${action.suggestions.length} LLM score suggestions.`
+        );
+      });
     case 'ACCEPT_SCORE_SUGGESTION':
       return updateCase(state, action.caseId, (diagnosticCase) => {
         const suggestion = diagnosticCase.scoreSuggestions.find((item) => item.id === action.suggestionId);

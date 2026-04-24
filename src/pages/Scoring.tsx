@@ -168,15 +168,9 @@ export default function Scoring() {
                     {suggestion && (
                       <div className="suggestion-panel">
                         <div>
-                          <strong>LLM Suggestion:</strong> {suggestion.suggestedScore}/3 ({suggestion.confidence})
-                          <div style={{ color: 'var(--text-muted)' }}>{suggestion.rationale}</div>
+                          <strong>AI Rationale:</strong> {suggestion.suggestedScore}/3 ({suggestion.confidence})
+                          <div style={{ color: 'var(--text-muted)', marginTop: '0.25rem' }}>{suggestion.rationale}</div>
                         </div>
-                        <button
-                          className="btn btn-sm btn-secondary"
-                          onClick={() => dispatch({ type: 'ACCEPT_SCORE_SUGGESTION', caseId: activeCase.id, suggestionId: suggestion.id, actor: activeCase.context.leadAssessor })}
-                        >
-                          Accept for review
-                        </button>
                       </div>
                     )}
                     <div className="review-grid">
