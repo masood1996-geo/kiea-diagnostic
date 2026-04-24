@@ -41,7 +41,7 @@ EVIDENCE TEXT:
 ${combinedEvidence}
 """
 
-Return a JSON object strictly matching this schema, with no markdown formatting or extra text. (If a sub-criterion isn't mentioned in the text, score it 0 with insufficient confidence):
+Return a JSON object strictly matching this schema, with no markdown formatting, no code blocks, and no extra conversational text. You MUST return ONLY valid JSON. (If a sub-criterion isn't mentioned in the text, score it 0 with insufficient confidence):
 {
   "scores": [
     {
@@ -71,8 +71,7 @@ ${dimensions.map(dim => {
       },
       body: JSON.stringify({
         model: OPENROUTER_MODEL,
-        messages: [{ role: 'user', content: prompt }],
-        response_format: { type: 'json_object' }
+        messages: [{ role: 'user', content: prompt }]
       })
     });
 
