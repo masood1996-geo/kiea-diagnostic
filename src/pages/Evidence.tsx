@@ -42,7 +42,7 @@ export default function Evidence() {
 
   const activeEvidence = activeCase.evidenceUnits.filter((unit) => !unit.removedAt);
 
-  const addEvidence = () => {
+  const addEvidence = async () => {
     if (!form.excerpt.trim()) return;
     const unit = createManualEvidenceUnit({
       sourceDocumentName: form.source || 'Manual entry',
@@ -53,11 +53,16 @@ export default function Evidence() {
       subCriteriaMapping: form.subCriteria,
     });
     dispatch({ type: 'ADD_EVIDENCE', caseId: activeCase.id, evidence: unit });
-    dispatch({
-      type: 'SET_SCORE_SUGGESTIONS',
-      caseId: activeCase.id,
-      suggestions: generateScoreSuggestions(DIMENSIONS, [...activeEvidence, unit], activeCase.context.leadAssessor),
-    });
+    try {
+      const suggestions = await generateScoreSuggestions(DIMENSIONS, [...activeEvidence, unit], activeCase.context.leadAssessor);
+      dispatch({
+        type: 'SET_SCORE_SUGGESTIONS',
+        caseId: activeCase.id,
+        suggestions,
+      });
+    } catch (e) {
+      console.error("Failed to generate suggestions", e);
+    }
     setForm({
       excerpt: '',
       source: '',
@@ -80,11 +85,16 @@ export default function Evidence() {
       dispatch({ type: 'ADD_DOCUMENT', caseId: activeCase.id, document: result.document });
       dispatch({ type: 'ADD_EXTRACTION_LOG', caseId: activeCase.id, log: result.log });
       dispatch({ type: 'ADD_EVIDENCE_BATCH', caseId: activeCase.id, evidenceUnits: result.evidenceUnits });
-      dispatch({
-        type: 'SET_SCORE_SUGGESTIONS',
-        caseId: activeCase.id,
-        suggestions: generateScoreSuggestions(DIMENSIONS, [...activeEvidence, ...result.evidenceUnits], activeCase.context.leadAssessor),
-      });
+      try {
+        const suggestions = await generateScoreSuggestions(DIMENSIONS, [...activeEvidence, ...result.evidenceUnits], activeCase.context.leadAssessor);
+        dispatch({
+          type: 'SET_SCORE_SUGGESTIONS',
+          caseId: activeCase.id,
+          suggestions,
+        });
+      } catch (e) {
+        console.error("Failed to generate suggestions", e);
+      }
       setUploadMessage(
         `${result.document.name}: extracted ${result.evidenceUnits.length} evidence unit(s), ${result.document.wordCount} words.`
       );

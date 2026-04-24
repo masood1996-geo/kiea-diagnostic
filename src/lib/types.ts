@@ -67,7 +67,7 @@ export interface ScoreSuggestion {
   confidence: Confidence;
   rationale: string;
   evidenceRefs: string[];
-  modelName: 'kiea-rule-assist';
+  modelName: string;
   modelVersion: string;
   promptVersion: string;
   createdAt: string;

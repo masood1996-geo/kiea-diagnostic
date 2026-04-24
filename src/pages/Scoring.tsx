@@ -13,6 +13,7 @@ export default function Scoring() {
   const { activeCase, dispatch } = useApp();
   const navigate = useNavigate();
   const [signoff, setSignoff] = useState({ reviewerName: '', role: 'Lead reviewer', notes: '' });
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const activeEvidence = useMemo(
     () => activeCase?.evidenceUnits.filter((unit) => !unit.removedAt) ?? [],
@@ -42,12 +43,21 @@ export default function Scoring() {
     dispatch({ type: 'UPDATE_SCORE', caseId: activeCase.id, dimension, subCriteriaKey: key, update });
   };
 
-  const runSuggestions = () => {
-    dispatch({
-      type: 'SET_SCORE_SUGGESTIONS',
-      caseId: activeCase.id,
-      suggestions: generateScoreSuggestions(DIMENSIONS, activeEvidence, activeCase.context.leadAssessor),
-    });
+  const runSuggestions = async () => {
+    setIsGenerating(true);
+    try {
+      const suggestions = await generateScoreSuggestions(DIMENSIONS, activeEvidence, activeCase.context.leadAssessor);
+      dispatch({
+        type: 'SET_SCORE_SUGGESTIONS',
+        caseId: activeCase.id,
+        suggestions,
+      });
+    } catch (e) {
+      console.error(e);
+      alert('Failed to generate LLM suggestions. Check console for details.');
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const runDiagnostic = () => {
@@ -84,7 +94,9 @@ export default function Scoring() {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-        <button className="btn btn-secondary" onClick={runSuggestions}>Refresh Rule-based Suggestions</button>
+        <button className="btn btn-secondary" onClick={runSuggestions} disabled={isGenerating}>
+          {isGenerating ? 'Generating LLM Suggestions...' : 'Generate LLM Suggestions'}
+        </button>
         <span className="badge">{activeCase.scoreSuggestions.length} suggestions logged</span>
       </div>
 
@@ -156,7 +168,7 @@ export default function Scoring() {
                     {suggestion && (
                       <div className="suggestion-panel">
                         <div>
-                          <strong>Rule-based suggestion:</strong> {suggestion.suggestedScore}/3 ({suggestion.confidence})
+                          <strong>LLM Suggestion:</strong> {suggestion.suggestedScore}/3 ({suggestion.confidence})
                           <div style={{ color: 'var(--text-muted)' }}>{suggestion.rationale}</div>
                         </div>
                         <button

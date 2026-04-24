@@ -1,44 +1,121 @@
 import { DIMENSION_DEFS } from './rubrics';
-import type { Confidence, Dimension, EvidenceUnit, ScoreLevel, ScoreSuggestion, SubCriteriaKey } from './types';
+import type { Dimension, EvidenceUnit, ScoreSuggestion, SubCriteriaKey } from './types';
 
-const STRONG_TERMS = ['formal', 'binding', 'documented', 'comprehensive', 'routine', 'mandatory', 'sustained'];
-const ADEQUATE_TERMS = ['some', 'partial', 'mixed', 'inconsistent', 'limited', 'emerging'];
-const WEAK_TERMS = ['absent', 'unclear', 'ad hoc', 'ignored', 'token', 'opaque', 'unfunded'];
+const OPENROUTER_API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY || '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';
+const OPENROUTER_MODEL = 'tencent/hy3-preview:free';
 
-export function generateScoreSuggestions(
+export async function generateScoreSuggestions(
   dimensions: Dimension[],
   evidenceUnits: EvidenceUnit[],
-  actor = 'kiea-rule-assist'
-): ScoreSuggestion[] {
+  actor = 'kiea-llm-assist'
+): Promise<ScoreSuggestion[]> {
   const now = new Date().toISOString();
-  return dimensions.flatMap((dimension) =>
-    DIMENSION_DEFS[dimension].subCriteria.map((criterion) => {
-      const evidence = evidenceUnits.filter(
-        (unit) =>
-          !unit.removedAt &&
-          (unit.subCriteriaMapping.includes(criterion.key) || unit.dimensionMapping.includes(dimension))
-      );
-      const { score, confidence, rationale } = suggestScore(evidence.map((unit) => unit.excerpt).join('\n'));
-
-      return {
+  
+  if (evidenceUnits.length === 0) {
+    return dimensions.flatMap((dimension) =>
+      DIMENSION_DEFS[dimension].subCriteria.map((criterion) => ({
         id: crypto.randomUUID(),
         dimension,
         subCriteriaKey: criterion.key,
-        suggestedScore: score,
-        confidence,
-        rationale: evidence.length === 0
-          ? 'No linked evidence found; review before assigning a score.'
-          : `${rationale} Based on ${evidence.length} linked evidence excerpt(s).`,
-        evidenceRefs: evidence.map((unit) => unit.id),
-        modelName: 'kiea-rule-assist',
+        suggestedScore: 0,
+        confidence: 'insufficient',
+        rationale: 'No linked evidence found; review before assigning a score.',
+        evidenceRefs: [],
+        modelName: OPENROUTER_MODEL,
         modelVersion: '1.0.0',
-        promptVersion: 'rubric-keyword-v1',
+        promptVersion: 'llm-json-v1',
         createdAt: now,
         requiresReview: true,
         acceptedBy: actor,
-      } satisfies ScoreSuggestion;
-    })
-  );
+      }))
+    );
+  }
+
+  const combinedEvidence = evidenceUnits.map(u => `Source: ${u.sourceDocumentName}\nExcerpt: ${u.excerpt}`).join('\n\n');
+
+  const prompt = `You are an expert institutional governance analyst. Evaluate the following evidence text against the Knowledge, Institutional, Equity, and Adaptive (KIEA) framework. 
+For each requested dimension and sub-criterion, assign a score from 0 to 3, determine your confidence (insufficient, low, medium, high), and provide a brief rationale based strictly on the text.
+
+EVIDENCE TEXT:
+"""
+${combinedEvidence}
+"""
+
+Return a JSON object strictly matching this schema, with no markdown formatting or extra text. (If a sub-criterion isn't mentioned in the text, score it 0 with insufficient confidence):
+{
+  "scores": [
+    {
+      "dimension": "K" | "I" | "E" | "A",
+      "subCriteriaKey": "string",
+      "score": 0 | 1 | 2 | 3,
+      "confidence": "insufficient" | "low" | "medium" | "high",
+      "rationale": "string"
+    }
+  ]
+}
+
+Dimensions and Sub-criteria to score:
+${dimensions.map(dim => {
+  return `${DIMENSION_DEFS[dim].fullLabel} (${dim}):\n` + DIMENSION_DEFS[dim].subCriteria.map(sc => ` - ${sc.key}: ${sc.diagnosticQuestion}`).join('\n');
+}).join('\n\n')}
+`;
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': window.location.origin,
+        'X-Title': 'KIEA Diagnostic Engine'
+      },
+      body: JSON.stringify({
+        model: OPENROUTER_MODEL,
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`OpenRouter API error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    
+    // Parse the content, handling potential markdown blocks
+    let content = data.choices[0].message.content.trim();
+    if (content.startsWith('\`\`\`json')) {
+      content = content.replace(/^\`\`\`json/, '').replace(/\`\`\`$/, '').trim();
+    }
+    
+    const parsed = JSON.parse(content);
+    const allRefs = evidenceUnits.map(u => u.id);
+
+    return dimensions.flatMap((dimension) =>
+      DIMENSION_DEFS[dimension].subCriteria.map((criterion) => {
+        const llmResult = parsed.scores?.find((s: any) => s.dimension === dimension && s.subCriteriaKey === criterion.key);
+        return {
+          id: crypto.randomUUID(),
+          dimension,
+          subCriteriaKey: criterion.key,
+          suggestedScore: llmResult?.score ?? 0,
+          confidence: llmResult?.confidence ?? 'insufficient',
+          rationale: llmResult?.rationale ? `${llmResult.rationale} (Based on ${evidenceUnits.length} excerpts)` : 'No rationale provided by LLM.',
+          evidenceRefs: allRefs,
+          modelName: OPENROUTER_MODEL,
+          modelVersion: '1.0.0',
+          promptVersion: 'llm-json-v1',
+          createdAt: now,
+          requiresReview: true,
+          acceptedBy: actor,
+        } satisfies ScoreSuggestion;
+      })
+    );
+
+  } catch (error) {
+    console.error('LLM Scoring failed:', error);
+    throw error;
+  }
 }
 
 export function suggestionFor(
@@ -49,31 +126,4 @@ export function suggestionFor(
   return [...suggestions]
     .reverse()
     .find((suggestion) => suggestion.dimension === dimension && suggestion.subCriteriaKey === subCriteriaKey);
-}
-
-function suggestScore(text: string): { score: ScoreLevel; confidence: Confidence; rationale: string } {
-  const haystack = text.toLowerCase();
-  if (!haystack.trim()) {
-    return { score: 0, confidence: 'insufficient', rationale: 'No evidence text was available for this criterion.' };
-  }
-
-  const strong = countMatches(haystack, STRONG_TERMS);
-  const adequate = countMatches(haystack, ADEQUATE_TERMS);
-  const weak = countMatches(haystack, WEAK_TERMS);
-
-  if (strong >= 2 && weak === 0) {
-    return { score: 3, confidence: 'medium', rationale: 'Evidence uses strong institutionalized-performance language.' };
-  }
-  if (strong >= 1 || adequate >= 2) {
-    return { score: 2, confidence: 'medium', rationale: 'Evidence indicates partial or adequate performance but not consistently strong performance.' };
-  }
-  if (adequate >= 1 || weak <= 1) {
-    return { score: 1, confidence: 'low', rationale: 'Evidence is limited or mixed; human review should confirm whether the criterion is merely minimal.' };
-  }
-
-  return { score: 0, confidence: 'low', rationale: 'Evidence suggests absent or severely weak performance.' };
-}
-
-function countMatches(text: string, terms: string[]): number {
-  return terms.reduce((count, term) => count + (text.includes(term) ? 1 : 0), 0);
 }
