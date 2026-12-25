@@ -27,6 +27,20 @@ describe('auditable exports', () => {
 
   it('serializes score review fields in CSV', () => {
     const diagnosticCase = createBlankCase();
+    diagnosticCase.evidenceUnits.push({
+      id: 'ev-1',
+      sourceDocumentId: 'doc-1',
+      sourceDocumentName: 'minutes.pdf',
+      sourceLinkLabel: 'minutes.pdf',
+      date: '2026-01-01',
+      speaker: '',
+      excerpt: 'Committee minutes confirm the burden claim.',
+      dimensionMapping: ['E'],
+      subCriteriaMapping: ['burden_mitigation'],
+      confidence: 'medium',
+      isEdited: false,
+      createdAt: '2026-01-02T00:00:00.000Z',
+    });
     diagnosticCase.scores.K.subCriteria[0] = {
       ...diagnosticCase.scores.K.subCriteria[0],
       score: 2,
@@ -39,8 +53,9 @@ describe('auditable exports', () => {
 
     const csv = generateCSVExport(diagnosticCase);
 
-    expect(csv).toContain('Evidence refs');
-    expect(csv).toContain('ev-1');
+    // CSV embeds evidence text (with document provenance) instead of raw IDs.
+    expect(csv).toContain('Evidence (Text)');
+    expect(csv).toContain('[minutes.pdf]: Committee minutes confirm the burden claim.');
     expect(csv).toContain('Supported by uploaded minutes.');
   });
 
